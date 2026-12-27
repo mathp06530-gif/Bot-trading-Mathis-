@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { TradeCandlestickChart } from "@/components/TradeCandlestickChart"
-import { useBinanceKlines } from "@/hooks/useBinanceKlines"
+import { useBinanceKlines, type StreamStatus } from "@/hooks/useBinanceKlines"
 import type { CandleInterval, MarketSource } from "@/lib/binanceMarket"
 import { formatEuro, formatNumber, pnlClass } from "@/lib/format"
 import { liveMarkPnlEur, type LiveTradeFocus } from "@/lib/liveTrades"
@@ -82,8 +82,25 @@ function chartCaption(trade: LiveTradeFocus | null, flatPreview: boolean): strin
   return "Aperçu marché temps réel"
 }
 
-function StreamBadge({ status }: { status: "loading" | "live" | "error" }) {
-  const label = status === "live" ? "Temps réel" : status === "error" ? "Hors ligne" : "Connexion"
+function streamLabel(status: StreamStatus): string {
+  switch (status) {
+    case "live":
+      return "Temps réel"
+    case "reconnecting":
+      return "Reconnexion"
+    case "error":
+      return "Hors ligne"
+    case "loading":
+      return "Connexion"
+    default: {
+      const exhaustive: never = status
+      return exhaustive
+    }
+  }
+}
+
+function StreamBadge({ status }: { status: StreamStatus }) {
+  const label = streamLabel(status)
   return (
     <div className="flex items-center gap-2 text-xs text-muted-foreground">
       <span
@@ -192,7 +209,7 @@ function ChartBody({
   trade,
   onRetry,
 }: {
-  status: "loading" | "live" | "error"
+  status: StreamStatus
   error: string | null
   candlesReady: boolean
   candles: Parameters<typeof TradeCandlestickChart>[0]["candles"]

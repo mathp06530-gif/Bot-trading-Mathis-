@@ -281,8 +281,8 @@ export function SimulatorView() {
             <AlertTitle>Palier de liquidité</AlertTitle>
             <AlertDescription>
               {tierLabel}.{" "}
-              {capital > 10000 && capital < 125000
-                ? "Entre 10 000 € et 125 000 €, la simulation conserve la série retail vérifiée. La série RealLiq n'est publiée qu'à 125 000 €."
+              {capital > 10000
+                ? "Au-dessus de 10 000 €, la simulation applique la série RealLiq 5 % ADV vérifiée, plafonnée au palier 125 000 €."
                 : "Les pourcentages mensuels appliqués sont ceux de la série vérifiée correspondante."}
             </AlertDescription>
           </Alert>

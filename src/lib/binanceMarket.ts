@@ -22,31 +22,34 @@ const SYMBOL_RE = /^[A-Z0-9]{5,20}$/
 
 type Endpoint = {
   source: MarketSource
-  url: (symbol: string, interval: CandleInterval) => string
+  url: (symbol: string, interval: CandleInterval, limit: number) => string
 }
 
 let preferredEndpoint = 0
 
+const HISTORY_LIMIT = 200
+const RECENT_LIMIT = 2
+
 const HISTORY_ENDPOINTS: Endpoint[] = [
   {
     source: "usdm",
-    url: (symbol, interval) =>
-      `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=200`,
+    url: (symbol, interval, limit) =>
+      `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`,
   },
   {
     source: "usdm",
-    url: (symbol, interval) =>
-      `https://www.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=200`,
+    url: (symbol, interval, limit) =>
+      `https://www.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`,
   },
   {
     source: "spot",
-    url: (symbol, interval) =>
-      `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=200`,
+    url: (symbol, interval, limit) =>
+      `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`,
   },
   {
     source: "spot",
-    url: (symbol, interval) =>
-      `https://data-api.binance.vision/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=200`,
+    url: (symbol, interval, limit) =>
+      `https://data-api.binance.vision/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`,
   },
 ]
 
@@ -106,7 +109,7 @@ export async function fetchKlineHistory(
     const endpoint = HISTORY_ENDPOINTS[index]
     if (!endpoint) continue
     if (signal.aborted) throw new DOMException("Aborted", "AbortError")
-    const url = endpoint.url(symbol, interval)
+    const url = endpoint.url(symbol, interval, HISTORY_LIMIT)
     if (url.startsWith("https://fapi.binance.com") && !usdmRestHosts().includes("https://fapi.binance.com")) continue
     try {
       const candles = await fetchEndpoint(url, signal)
@@ -125,10 +128,55 @@ export async function fetchKlineHistory(
   )
 }
 
-export function klineSocketUrl(symbol: string, interval: CandleInterval, source: MarketSource): string {
+export async function fetchRecentKlines(
+  symbol: string,
+  interval: CandleInterval,
+  source: MarketSource,
+  signal: AbortSignal,
+  limit = RECENT_LIMIT,
+): Promise<MarketCandle[]> {
+  if (!isMarketSymbol(symbol)) {
+    throw new Error("Symbole de marché invalide")
+  }
+
+  const errors: string[] = []
+  await prepareUsdmHost(signal)
+  const preferred = HISTORY_ENDPOINTS.filter((endpoint) => endpoint.source === source)
+  const fallback = HISTORY_ENDPOINTS.filter((endpoint) => endpoint.source !== source)
+  for (const endpoint of [...preferred, ...fallback]) {
+    if (signal.aborted) throw new DOMException("Aborted", "AbortError")
+    const url = endpoint.url(symbol, interval, limit)
+    if (url.startsWith("https://fapi.binance.com") && !usdmRestHosts().includes("https://fapi.binance.com")) continue
+    try {
+      return await fetchEndpoint(url, signal)
+    } catch (cause) {
+      if (signal.aborted) throw cause
+      if (url.startsWith("https://fapi.binance.com")) markFapiUnavailable()
+      const message = cause instanceof Error ? cause.message : "échec"
+      errors.push(message)
+    }
+  }
+
+  throw new Error(
+    `Bougies récentes indisponibles pour ${symbol}. ${errors[errors.length - 1] ?? "Aucune source n'a répondu."}`,
+  )
+}
+
+export function klineSocketUrls(symbol: string, interval: CandleInterval, source: MarketSource): string[] {
   const stream = `${symbol.toLowerCase()}@kline_${interval}`
-  if (source === "usdm") return `wss://fstream.binance.com/ws/${stream}`
-  return `wss://data-stream.binance.vision/ws/${stream}`
+  if (source === "usdm") {
+    return [`wss://fstream.binance.com/ws/${stream}`, `wss://data-stream.binance.vision/ws/${stream}`]
+  }
+  return [`wss://data-stream.binance.vision/ws/${stream}`]
+}
+
+export function klineSocketUrl(symbol: string, interval: CandleInterval, source: MarketSource): string {
+  const urls = klineSocketUrls(symbol, interval, source)
+  const first = urls[0]
+  if (!first) {
+    throw new Error("Aucune URL de flux kline")
+  }
+  return first
 }
 
 export function parseKlineMessage(raw: string): MarketCandle | null {

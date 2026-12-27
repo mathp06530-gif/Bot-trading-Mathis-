@@ -66,8 +66,10 @@ function subperiodFor(id: ChampionId): V7Subperiod {
   return row
 }
 
+const RETAIL_CAPITAL_MAX_EUR = 10_000
+
 export function liquidityTier(capital: number): LiquidityTier {
-  return capital >= V7_META.realLiqBaseEur ? "realliq" : "retail"
+  return capital > RETAIL_CAPITAL_MAX_EUR ? "realliq" : "retail"
 }
 
 function seriesFor(id: ChampionId, tier: LiquidityTier): MonthlySeries {
